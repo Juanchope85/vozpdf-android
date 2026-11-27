@@ -1,0 +1,8 @@
+{
+  "appId": "com.vozpdf.lector",
+  "appName": "VozPDF",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https"
+  }
+}
