@@ -43,6 +43,7 @@ const els = {
   voiceSelect: document.getElementById('voiceSelect'),
   voiceCount: document.getElementById('voiceCount'),
   testVoiceBtn: document.getElementById('testVoiceBtn'),
+  refreshVoicesBtn: document.getElementById('refreshVoicesBtn'),
   voiceBadge: document.getElementById('voiceBadge'),
 
   rateRange: document.getElementById('rateRange'),
@@ -451,6 +452,12 @@ els.voiceSelect.addEventListener('change', applySelectedVoice);
 
 els.testVoiceBtn.addEventListener('click', () => {
   ttsEngine.testVoice();
+});
+
+els.refreshVoicesBtn?.addEventListener('click', async () => {
+  els.refreshVoicesBtn.disabled = true;
+  await ttsEngine.refreshVoices();
+  els.refreshVoicesBtn.disabled = false;
 });
 
 els.rateRange.addEventListener('input', (e) => updateRateUI(e.target.value));

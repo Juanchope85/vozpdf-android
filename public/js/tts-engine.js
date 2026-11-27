@@ -3,19 +3,26 @@ const LATAM_LANG_PREFIXES = [
   'es-ec', 'es-gt', 'es-uy', 'es-py', 'es-bo', 'es-cr',
   'es-cu', 'es-do', 'es-hn', 'es-ni', 'es-pa', 'es-pr',
   'es-sv', 'es-419', 'es-us',
+  'spa-mex', 'spa-arg', 'spa-col', 'spa-chl', 'spa-per', 'spa-ven', 'spa-usa',
 ];
 
+function normalizeLang(lang) {
+  return (lang || '').toLowerCase().replace(/_/g, '-');
+}
+
 export function isLatamSpanish(voice) {
-  const lang = (voice.lang || '').toLowerCase();
+  const lang = normalizeLang(voice.lang);
   if (LATAM_LANG_PREFIXES.some((p) => lang.startsWith(p))) return true;
   const name = (voice.name || '').toLowerCase();
-  return /mexico|argentina|colombia|chile|peru|venezuela|ecuador|guatemala|uruguay|paraguay|bolivia|costa rica|cuba|dominican|honduras|nicaragua|panama|puerto rico|el salvador|latino|us spanish/.test(
+  return /es-mx|es-us|es-ar|es-co|es-cl|es-pe|mexico|argentina|colombia|chile|peru|venezuela|ecuador|guatemala|uruguay|paraguay|bolivia|costa rica|cuba|dominican|honduras|nicaragua|panama|puerto rico|el salvador|latino|us spanish/.test(
     name
   );
 }
 
 export function isSpanish(voice) {
-  return (voice.lang || '').toLowerCase().startsWith('es');
+  const lang = normalizeLang(voice.lang);
+  const name = (voice.name || '').toLowerCase();
+  return lang.startsWith('es') || lang.startsWith('spa') || /\b(spanish|español|espanol)\b/.test(name);
 }
 
 export function isNaturalEdgeVoice(voice) {
@@ -62,20 +69,7 @@ export class TtsEngine {
 
   async initVoices() {
     if (this.isNative) {
-      try {
-        const res = await this.nativeTts.getSupportedVoices();
-        const raw = (res?.voices || []).map((v, idx) => ({
-          ...v,
-          voiceURI: v.voiceURI || `${v.name}::${v.lang}::${idx}`,
-          _nativeIndex: idx,
-        }));
-        if (raw.length > 0) {
-          this.voices = this.sortVoices(raw);
-          if (this.onVoicesLoaded) this.onVoicesLoaded(this.voices);
-        }
-      } catch (err) {
-        console.warn('No se pudieron cargar las voces nativas de Android:', err);
-      }
+      await this.loadNativeVoicesWithRetry();
       return;
     }
 
@@ -98,18 +92,70 @@ export class TtsEngine {
     setTimeout(load, 350);
   }
 
+  async loadNativeVoicesWithRetry() {
+    const delays = [0, 600, 1400, 2500];
+    for (const delay of delays) {
+      if (delay > 0) {
+        await new Promise((r) => setTimeout(r, delay));
+      }
+      try {
+        const res = await this.nativeTts.getSupportedVoices();
+        const raw = (res?.voices || []).map((v, idx) => ({
+          ...v,
+          lang: normalizeLang(v.lang) || 'es-MX',
+          voiceURI: v.voiceURI || `${v.name || 'Voz'}::${v.lang || 'es'}::${idx}`,
+          _nativeIndex: idx,
+        }));
+        if (raw.length > 0) {
+          this.voices = this.sortVoices(raw);
+          if (this.onVoicesLoaded) this.onVoicesLoaded(this.voices);
+          return;
+        }
+      } catch (err) {
+        console.warn('Reintento de voces Android:', err);
+      }
+    }
+
+    // Respaldo: si Android no listó voces individuales, ofrecer perfiles de idioma del sistema
+    if (this.voices.length === 0) {
+      this.voices = [
+        { name: 'Voz del sistema — México', lang: 'es-MX', voiceURI: 'sys::es-MX' },
+        { name: 'Voz del sistema — EE.UU. Latino', lang: 'es-US', voiceURI: 'sys::es-US' },
+        { name: 'Voz del sistema — Argentina', lang: 'es-AR', voiceURI: 'sys::es-AR' },
+        { name: 'Voz del sistema — Colombia', lang: 'es-CO', voiceURI: 'sys::es-CO' },
+        { name: 'Voz del sistema — España', lang: 'es-ES', voiceURI: 'sys::es-ES' },
+      ];
+      if (this.onVoicesLoaded) this.onVoicesLoaded(this.voices);
+    }
+  }
+
+  async refreshVoices() {
+    if (this.isNative) {
+      this.voices = [];
+      await this.loadNativeVoicesWithRetry();
+    } else if (this.synth) {
+      const list = this.synth.getVoices() || [];
+      this.voices = this.sortVoices(list);
+      if (this.onVoicesLoaded) this.onVoicesLoaded(this.voices);
+    }
+  }
+
   hasNaturalEdgeVoices() {
     if (this.isNative) return true;
     return this.voices.some((v) => isNaturalEdgeVoice(v) && isSpanish(v));
   }
 
   getFilteredVoices(filterMode) {
+    if (!this.voices.length) return [];
     if (filterMode === 'latam') {
       const latam = this.voices.filter(isLatamSpanish);
-      return latam.length > 0 ? latam : this.voices.filter(isSpanish);
+      if (latam.length > 0) return latam;
+      const es = this.voices.filter(isSpanish);
+      return es.length > 0 ? es : this.voices;
     }
     if (filterMode === 'es') {
-      return this.voices.filter(isSpanish);
+      const es = this.voices.filter(isSpanish);
+      return es.length > 0 ? es : this.voices;
     }
     return this.voices;
   }
