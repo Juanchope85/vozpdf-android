@@ -181,7 +181,8 @@ export class PdfDocumentEngine {
     this.onSelectChunk = onSelectChunk;
 
     this.pdfDoc = null;
-    this.scale = 1.25;
+    this.scale = 1.0;
+    this.autoFit = true;
     this.pages = []; // { pageNumber, pageProxy, baseViewport, wrapper, canvas, overlay, renderedScale }
     this.chunks = []; // Lista plana de todos los chunks del documento
     this.observer = null;
@@ -245,6 +246,9 @@ export class PdfDocumentEngine {
       });
     }
 
+    if (this.autoFit && this.pages.length > 0) {
+      this.scale = this.getFitWidthScale();
+    }
     this.applyScaleDimensions();
     this.setupObserver();
 
@@ -445,10 +449,20 @@ export class PdfDocumentEngine {
   }
 
   getFitWidthScale() {
-    if (!this.pages.length) return 1.25;
-    const containerWidth = this.pagesContainer.parentElement.clientWidth - 64;
-    const firstPageWidth = this.pages[0].baseViewport.width;
-    return Math.min(2.2, Math.max(0.6, Number((containerWidth / firstPageWidth).toFixed(2))));
+    if (!this.pages.length) return 1.0;
+    const container = this.pagesContainer.parentElement;
+    const isMobile = window.innerWidth <= 860;
+    const margin = isMobile ? 16 : 48;
+    const containerWidth = Math.max(200, container.clientWidth - margin);
+    const maxPageWidth = Math.max(...this.pages.map((p) => p.baseViewport.width));
+    return Math.min(2.5, Math.max(0.25, Number((containerWidth / maxPageWidth).toFixed(3))));
+  }
+
+  async fitToWidth() {
+    if (!this.pages.length) return this.scale;
+    this.autoFit = true;
+    const fit = this.getFitWidthScale();
+    return this.setZoom(fit);
   }
 
   scrollToPage(pageNumber) {

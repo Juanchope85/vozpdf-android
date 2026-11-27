@@ -31,7 +31,10 @@ const els = {
   zoomLabel: document.getElementById('zoomLabel'),
   fitWidthBtn: document.getElementById('fitWidthBtn'),
   readFromPageBtn: document.getElementById('readFromPageBtn'),
+  darkPageToggleBtn: document.getElementById('darkPageToggleBtn'),
   themeToggleBtn: document.getElementById('themeToggleBtn'),
+  closeSidebarBtn: document.getElementById('closeSidebarBtn'),
+  openVoicePanelBtn: document.getElementById('openVoicePanelBtn'),
 
   edgeBanner: document.getElementById('edgeBanner'),
   closeEdgeBannerBtn: document.getElementById('closeEdgeBannerBtn'),
@@ -77,16 +80,33 @@ let totalPagesCount = 0;
 
 const prefs = loadPrefs();
 
+// Detectar app nativa Android (Capacitor) para márgenes de barra de estado
+if (window.Capacitor?.isNativePlatform?.()) {
+  document.body.classList.add('is-native-android');
+}
+
 // En pantallas móviles, iniciar con la barra lateral colapsada
 if (window.innerWidth <= 860) {
   els.sidebar.classList.add('collapsed');
 }
 
-// Aplicar tema guardado
-if (prefs.theme === 'dark') {
+// Tema oscuro por defecto para cuidar la vista
+const initialTheme = prefs.theme || 'dark';
+if (initialTheme === 'dark') {
   document.documentElement.setAttribute('data-theme', 'dark');
   els.themeToggleBtn.textContent = '☀️';
+} else {
+  document.documentElement.removeAttribute('data-theme');
+  els.themeToggleBtn.textContent = '🌙';
 }
+
+// Modo hoja oscura nocturna (por defecto activo si está en tema oscuro)
+let darkPdfPages = typeof prefs.darkPdfPages === 'boolean' ? prefs.darkPdfPages : initialTheme === 'dark';
+function applyDarkPdfPages() {
+  els.pagesContainer.classList.toggle('dark-pdf-pages', darkPdfPages);
+  els.darkPageToggleBtn.classList.toggle('active-toggle', darkPdfPages);
+}
+applyDarkPdfPages();
 
 const pdfEngine = new PdfDocumentEngine({
   pagesContainer: els.pagesContainer,
@@ -277,6 +297,12 @@ async function openPdfFile(file) {
     els.loadingOverlay.hidden = true;
     els.pagesContainer.hidden = false;
 
+    // Reajustar al ancho exacto ya con el contenedor visible
+    if (pdfEngine.autoFit) {
+      const s = await pdfEngine.fitToWidth();
+      els.zoomLabel.textContent = `${Math.round(s * 100)}%`;
+    }
+
     if (info.numChunks === 0) {
       els.currentSnippet.textContent =
         'Este PDF parece ser una imagen escaneada sin capa de texto seleccionable.';
@@ -304,6 +330,20 @@ if (typeof prefs.autoScroll === 'boolean') {
 // Eventos de UI
 els.toggleSidebarBtn.addEventListener('click', () => {
   els.sidebar.classList.toggle('collapsed');
+});
+
+els.closeSidebarBtn?.addEventListener('click', () => {
+  els.sidebar.classList.add('collapsed');
+});
+
+els.openVoicePanelBtn?.addEventListener('click', () => {
+  els.sidebar.classList.toggle('collapsed');
+});
+
+els.darkPageToggleBtn?.addEventListener('click', () => {
+  darkPdfPages = !darkPdfPages;
+  applyDarkPdfPages();
+  savePrefs({ darkPdfPages });
 });
 
 els.themeToggleBtn.addEventListener('click', () => {
@@ -364,20 +404,35 @@ els.pageInput.addEventListener('change', () => {
 });
 
 els.zoomInBtn.addEventListener('click', async () => {
+  pdfEngine.autoFit = false;
   const s = await pdfEngine.setZoom(pdfEngine.scale + 0.15);
   els.zoomLabel.textContent = `${Math.round(s * 100)}%`;
 });
 
 els.zoomOutBtn.addEventListener('click', async () => {
+  pdfEngine.autoFit = false;
   const s = await pdfEngine.setZoom(pdfEngine.scale - 0.15);
   els.zoomLabel.textContent = `${Math.round(s * 100)}%`;
 });
 
 els.fitWidthBtn.addEventListener('click', async () => {
-  const fit = pdfEngine.getFitWidthScale();
-  const s = await pdfEngine.setZoom(fit);
+  const s = await pdfEngine.fitToWidth();
   els.zoomLabel.textContent = `${Math.round(s * 100)}%`;
 });
+
+// Reajustar automáticamente al rotar la pantalla o redimensionar (celular/tablet)
+let resizeTimer = null;
+const handleScreenResize = () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(async () => {
+    if (totalPagesCount > 0 && pdfEngine.autoFit) {
+      const s = await pdfEngine.fitToWidth();
+      els.zoomLabel.textContent = `${Math.round(s * 100)}%`;
+    }
+  }, 180);
+};
+window.addEventListener('resize', handleScreenResize);
+window.addEventListener('orientationchange', handleScreenResize);
 
 els.readFromPageBtn.addEventListener('click', () => {
   const idx = pdfEngine.getFirstChunkOfPage(currentPage);

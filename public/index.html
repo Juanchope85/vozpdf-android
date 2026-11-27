@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>VozPDF — Lector PDF en Voz Alta</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -65,10 +65,13 @@
 
     <div class="topbar-right">
       <button id="readFromPageBtn" class="btn btn-accent" hidden title="Empezar a leer desde la página actual">
-        ▶ Leer desde esta página
+        ▶ Leer
+      </button>
+      <button id="darkPageToggleBtn" class="icon-btn" title="Invertir color de hoja para lectura nocturna" aria-label="Hoja oscura">
+        📄
       </button>
       <button id="themeToggleBtn" class="icon-btn" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
-        🌙
+        ☀️
       </button>
     </div>
   </header>
@@ -81,10 +84,14 @@
     </div>
   </div>
 
-  <!-- Contenedor principal -->
+  <!-- Barra lateral / Panel de voz y páginas -->
   <div class="workspace">
     <!-- Barra lateral de páginas y configuración rápida -->
     <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header-mobile">
+        <span>⚙️ Configuración de Voz y Páginas</span>
+        <button id="closeSidebarBtn" class="icon-btn" aria-label="Cerrar panel">✕</button>
+      </div>
       <div class="sidebar-section">
         <h3>🎙️ Voz y Estilo</h3>
         <div class="control-group">
@@ -194,6 +201,9 @@
     </div>
 
     <div class="player-controls">
+      <button id="openVoicePanelBtn" class="btn btn-ghost btn-sm player-voice-btn" title="Configurar voz y velocidad">
+        🎙️ Voz
+      </button>
       <button id="prevChunkBtn" class="player-btn" title="Frase anterior (←)">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
           <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/>
